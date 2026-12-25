@@ -1,0 +1,11 @@
+.env
+data/
+eval/
+models/*.task
+__pycache__/
+.venv/
+mydata/
+models/*.joblib
+models/*.report.txt
+models/*.off
+models/*.rejected

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FallGuard | Patient Safety Monitor</title>
+<style>
+:root{--card:#fff;--line:#e3e9f3;--text:#14213d;--mute:#64748b;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--accent:#2563eb}
+*{box-sizing:border-box}
+body{font-family:-apple-system,system-ui,sans-serif;margin:0;background:linear-gradient(160deg,#eef4ff,#f8fafc 45%,#f0fdfa);color:var(--text);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 24px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 2px 12px #1e3a8a0d}
+h1{margin:0;font-size:22px}h1 span{color:var(--accent)}h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 10px}
+main{max-width:1320px;margin:auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 6px 24px #1e3a8a12}
+#banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-radius:18px;padding:18px 22px;font-size:20px;font-weight:700;color:#fff;background:linear-gradient(90deg,#16a34a,#14b8a6);box-shadow:0 8px 24px #16a34a33}
+#banner.warn{background:linear-gradient(90deg,#d97706,#f59e0b)}
+#banner.bad{background:linear-gradient(90deg,#b91c1c,#ef4444);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 34px var(--bad)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0}
+.stats .card{border-top:5px solid var(--accent)}
+.num{font-size:28px;font-weight:800}.sub{color:var(--mute);font-size:13px}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+.side{display:flex;flex-direction:column;gap:16px}
+@media(max-width:860px){.cols{grid-template-columns:1fr}}
+#view{width:100%;border-radius:12px;background:#eef2f7;display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+button,a.btn{font:inherit;font-size:14px;font-weight:600;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:10px;padding:9px 14px;cursor:pointer;text-decoration:none}
+button:hover,a.btn:hover{background:#dbeafe}
+#stop{background:#fff;color:var(--bad);border-color:#fff;font-size:17px;font-weight:800}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#chart{display:flex;gap:8px;align-items:flex-end;height:140px}
+.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;color:var(--mute)}
+.bar i{width:100%;background:linear-gradient(#60a5fa,#2563eb);border-radius:8px 8px 0 0;min-height:3px}
+.time{margin:10px 0;font-size:13px}.track{height:10px;background:#eef2f7;border-radius:9px;overflow:hidden;margin-top:5px}.track i{display:block;height:100%}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.row b{text-align:right}.red{color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:11px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:600}
+.tag{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#fef3c7;color:#92400e}.tag.HELP,.tag.NO_RESPONSE,.tag.FALL{background:#fee2e2;color:#b91c1c}
+.scroll{max-height:320px;overflow:auto}
+</style></head><body>
+<header><h1>Fall<span>Guard</span> · Patient Safety Monitor</h1><div class="sub"><span id="cam">Camera</span> · <span id="clock"></span></div></header>
+<main>
+<div id="banner"><span id="msg">Connecting...</span><button id="stop" hidden>Stop alarm (patient checked)</button></div>
+<div class="stats">
+  <div class="card"><h2>Patient posture</h2><div class="num" id="posture">-</div><div class="sub" id="since"></div></div>
+  <div class="card"><h2>Falls today</h2><div class="num" id="today">0</div><div class="sub">detected alerts</div></div>
+  <div class="card"><h2>Open alerts</h2><div class="num" id="open">0</div><div class="sub">waiting for response</div></div>
+  <div class="card" id="eyecard"><h2>Eyes</h2><div class="num" id="eyes">-</div><div class="sub" id="still"></div></div>
+  <div class="card"><h2>Camera</h2><div class="num" id="state">-</div><div class="sub" id="fps"></div></div>
+</div>
+<div class="cols">
+  <section class="card"><h2>Live view</h2><img id="view" src="/stream" alt="Live view">
+    <div class="legend"><span><i style="background:#14a03c"></i>Lying</span><span><i style="background:#1464dc"></i>Sitting</span><span><i style="background:#ff8200"></i>Standing</span><span><i style="background:#dc1e1e"></i>Fall</span></div>
+    <div class="tools"><button id="privacy">Privacy mode</button><button id="full">Full screen</button><button id="notify">Enable notifications</button><a class="btn" href="/api/report.csv">Download report</a></div>
+  </section>
+  <div class="side"><section class="card"><h2>Posture time since start</h2><div id="times"></div></section>
+  <section class="card"><h2>Falls, last 7 days</h2><div id="chart"></div></section>
+  <section class="card"><h2>&#9679; Live activity</h2><div id="live"></div><h2 style="margin-top:14px">Recent changes</h2><div id="log" class="sub"></div></section></div>
+</div>
+<section class="card" style="margin-top:16px"><h2>Event history</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Camera</th><th>Event</th><th>Response</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<p class="sub">Safety-support tool only. It can miss falls and does not replace nursing supervision.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const post=u=>fetch(u,{method:'POST',headers:{'X-Requested-With':'fallguard'}});
+const ack=id=>post(`/api/events/${id}/ack`);
+let openFalls=[],privacy=true,notified=0;
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+async function get(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+function duration(s){s=Math.max(0,Math.round(s));return s<60?s+' sec':Math.floor(s/60)+' min '+s%60+' sec'}
+async function tick(){
+  $('clock').textContent=new Date().toLocaleString();
+  try{
+    const [s,ev,st]=await Promise.all([get('/api/status'),get('/api/events'),get('/api/stats')]);
+    const ringing=ev.filter(e=>['FALL','HELP','NO_RESPONSE'].includes(e.kind)&&!e.ack_by);openFalls=ringing.map(e=>e.id);
+    const texts={FALL:'FALL ALERT: check the patient now',HELP:'PATIENT IS ASKING FOR HELP',NO_RESPONSE:'NO RESPONSE FROM PATIENT: check now'};
+    const alert=openFalls.length>0,checks=ev.filter(e=>e.kind==='CHECK_PATIENT'&&!e.ack_by).length,stale=s.camera!=='online'||Date.now()/1000-s.last_frame>10;
+    $('banner').className=alert?'bad':stale||checks?'warn':'';
+    $('msg').textContent=alert?texts[ringing[0].kind]:stale?'NOT MONITORING: camera '+s.camera:checks?'CHECK PATIENT: asleep or unresponsive':s.posture==='NONE'?'Monitoring: no patient in view':'Monitoring: all clear';
+    $('stop').hidden=!alert;
+    $('posture').textContent=stale||s.posture==='NONE'?'Not visible':s.posture;
+    $('since').textContent=stale?'':'for '+duration(Date.now()/1000-s.posture_since);
+    $('today').textContent=st.days[6].falls;$('open').textContent=openFalls.length;
+    $('state').textContent=stale?'Offline':'Online';$('fps').textContent=stale?'':s.fps+' frames per second';
+    const colors={LYING:'#14a03c',SITTING:'#1464dc',STANDING:'#ff8200'};
+    $('posture').style.color=colors[s.posture]||'';$('posture').parentElement.style.borderTopColor=colors[s.posture]||'';
+    $('eyes').textContent=stale||s.eyes==='UNKNOWN'?'Not visible':s.eyes==='OPEN'?'Open':'Closed';
+    $('still').textContent=stale?'':'no movement for '+duration(s.still)+(s.in_bed?' · in bed':'');
+    const total=Math.max(1,Object.values(s.seconds).reduce((a,b)=>a+b,0));
+    $('times').replaceChildren(...Object.entries(s.seconds).map(([k,v])=>{const d=el('div','','time'),t=el('div','','track'),i=el('i','');i.style.width=v/total*100+'%';i.style.background=colors[k];t.append(i);d.append(el('span',k+': '+duration(v)),t);return d}));
+    const row=(k,v,bad)=>{const d=el('div','','row');d.append(el('span',k),el('b',v,bad?'red':''));return d};
+    const nice=v=>v==='NONE'?'Not visible':v==='HELP'?'Asking for help':v;
+    $('live').replaceChildren(...(stale?[row('Camera','Offline',true)]:[
+      row('People in view',s.people),row('Patient activity',nice(s.activity),['FALL','HELP'].includes(s.activity)),
+      row('Awareness',s.awareness,s.awareness.includes('RESPONSE')),row('Calling for help',s.help?'YES':'No',s.help),
+      ...s.others.map((o,i)=>row('Person '+(i+2),o))]));
+    $('log').replaceChildren(...s.log.map(l=>el('div',new Date(l.ts*1000).toLocaleTimeString()+' · '+l.text)));
+    privacy=st.privacy;$('privacy').textContent='Privacy mode: '+(privacy?'ON':'OFF');
+    const top=Math.max(1,...st.days.map(d=>d.falls));
+    $('chart').replaceChildren(...st.days.map(d=>{const c=el('div','','bar'),i=el('i','');i.style.height=d.falls/top*100+'px';c.append(el('span',d.falls),i,el('span',d.day));return c}));
+    $('rows').replaceChildren(...ev.map(e=>{
+      const tr=el('tr',''),kind=el('td',''),res=el('td','');
+      kind.append(el('span',e.kind.replaceAll('_',' '),'tag '+e.kind));
+      if(e.ack_by)res.textContent=e.ack_by+' in '+duration(e.ack_ts-e.ts);
+      else{const b=el('button','Acknowledge');b.onclick=()=>ack(e.id).then(tick);res.append(b)}
+      tr.append(el('td',new Date(e.ts*1000).toLocaleString()),el('td',e.camera),kind,res);return tr}));
+    const newest=Math.max(0,...openFalls);
+    if(newest>notified){notified=newest;if(window.Notification&&Notification.permission==='granted')new Notification('FallGuard',{body:texts[ringing[0].kind]})}
+  }catch(err){$('banner').className='bad';$('msg').textContent='DASHBOARD OFFLINE: not receiving data';$('state').textContent='Unknown'}
+}
+$('stop').onclick=()=>Promise.all(openFalls.map(ack)).then(tick);
+$('privacy').onclick=()=>post('/api/privacy?on='+!privacy).then(tick);
+$('full').onclick=()=>$('view').requestFullscreen();
+$('notify').onclick=()=>Notification.requestPermission().then(p=>$('notify').textContent=p==='granted'?'Notifications on':'Notifications blocked');
+$('view').onerror=()=>setTimeout(()=>$('view').src='/stream?'+Date.now(),2000);
+setInterval(tick,1000);tick();
+</script></body></html>

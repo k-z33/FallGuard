@@ -1,0 +1,16 @@
+services:
+  fallguard:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["fgdata:/srv/data"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Linux USB webcam: uncomment both (check the group id with: getent group video)
+    # devices: ["/dev/video0:/dev/video0"]
+    # group_add: ["44"]
+volumes:
+  fgdata:
