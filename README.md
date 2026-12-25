@@ -1,132 +1,123 @@
-# FallGuard: AI Patient Monitoring & Fall Detection
+<div align="center">
 
-Camera se girne ka pata lagane wala **safety-support alert system**. Yeh medical device nahi hai
-aur nurse ya attendant ki nigrani ki jagah nahi le sakta.
+# 🛡️ FallGuard
+### AI Patient Monitoring & Fall Detection, privacy first
+
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-dashboard-009688?logo=fastapi&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-pose%20%26%20face-FF6F00)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?logo=scikitlearn&logoColor=white)
+![CI](https://github.com/k-z33/FallGuard/actions/workflows/ci.yml/badge.svg)
+![Status](https://img.shields.io/badge/status-research%20prototype-blueviolet)
+
+![FallGuard demo](docs/demo.gif)
+
+*Demo uses simulated (scripted) pose data and the rule-based detector. No real patient appears.*
+
+[▶ Full demo video](docs/demo.mp4)
+
+</div>
+
+> ⚠️ **Not a medical device.** FallGuard is a safety-support prototype. It can miss falls and raise
+> false alarms, has not been clinically validated, and does not replace nursing supervision.
+
+## The problem
+A patient who falls when nobody is watching may wait a long time for help. FallGuard watches an
+ordinary camera feed and alerts staff, without storing video.
+
+## Features
+| | Feature |
+|---|---|
+| 🚨 | Fall detection with siren, dashboard alert, notification and webhook |
+| 🧍 | Posture: standing (orange), sitting (blue), lying (green), fall (red), walking |
+| ✋ | Raised hand calls for help |
+| 👁️ | Eyes open / closed, with a spoken response check when a patient is still and silent |
+| 👥 | Counts people and keeps following one patient |
+| 🔒 | Privacy mode: only a skeleton is shown |
+| 📊 | Live activity, posture time, 7-day fall chart, CSV report with response times |
 
 ## Architecture
-Camera -> OpenCV -> MediaPipe Pose -> Rules + trained Random Forest -> Alert (sound, dashboard,
-SQLite, JSON log, webhook)
-
-## Mac par chalana (har command `fallguard` folder mein)
-
-### 1. Setup (ek dafa)
-Python 3.12 install karein, phir:
+```mermaid
+flowchart LR
+    A[Camera / RTSP / video] --> B[OpenCV<br/>latest frame]
+    B --> C[MediaPipe Pose]
+    B --> D[MediaPipe Face<br/>eyes]
+    C --> E[Fall detector<br/>rules + Random Forest]
+    C --> F[Posture & gesture]
+    D --> G[Response check]
+    E --> H[(SQLite events<br/>+ audit log)]
+    F --> H
+    G --> H
+    H --> I[FastAPI dashboard]
+    H --> J[Siren / webhook / JSON logs]
 ```
-bash setup.sh
-```
-Aakhir mein jo username aur password print ho, note kar lein (`.env` mein bhi hai).
 
-### 2. Camera permission
-```
+## Results
+**Fall detection** on the UR Fall dataset (30 fall and 40 daily-activity sequences, 5-fold,
+scored only on sequences the model did not see):
+
+| Mode | Falls caught | False alarms |
+|---|---|---|
+| Rules only | 26/30 (87%) | 14/40 (35%) |
+| **Machine learning** | **26/30 (87%)** | **5/40 (12%)** |
+
+**Posture model:** 83% accuracy (lying 86%, standing 89%, sitting 65% recall).
+
+These datasets are small and from limited settings. Real-world accuracy will differ and has not been measured.
+
+## Quick start (macOS)
+```bash
+git clone https://github.com/k-z33/FallGuard.git
+cd FallGuard
+bash setup.sh                                   # environment, models, dashboard password
 source .venv/bin/activate
-python -m scripts.check_camera
+python -m scripts.check_camera                  # allow camera access
+bash train_all.sh                               # downloads public data and trains (large download)
+bash run.sh                                     # http://127.0.0.1:8000
 ```
-macOS camera ki ijazat maange to **Allow** karein. `q` se band karein.
+Set `DECIDER=ml` in `.env`. Intel and Apple Silicon Macs are handled by `requirements.txt`.
 
-### 3. Pehla live test (bina training, sirf rules)
-```
-bash run.sh
-```
-http://127.0.0.1:8000 kholein.
-
-### 4. Training data
-```
-source .venv/bin/activate
-python -m scripts.download_data          # UR Fall: 30 fall + 40 normal
-python -m scripts.record normal --count 20
-python -m scripts.record fall --count 15
-```
-Normal clips: baithna, jhukna, namaz, bed par letna, cheez uthana, tez baithna.
-Fall clips: mukhtalif simt se, sirf mattress par, koi saath ho. Clip khatam hone tak letay rahein.
-Recording mein person shuru se frame mein khara ho.
-
-### 5. Train
-```
-python -m scripts.train
-```
-Teen modes ka score print hota hai (`models/fall_model.report.txt` mein bhi). Jo mode zyada falls pakde
-aur kam false alarm de, `.env` mein `DECIDER=rules`, `ml` ya `either` likhein. Phir `bash run.sh`.
-
-### 6. Final test
-Naye clips `eval/fall` aur `eval/normal` mein rakh kar `set -a; source .env; set +a; python -m scripts.evaluate eval` chalayein.
-
-| Test | Expected |
+## Security and privacy
+| Control | Implementation |
 |---|---|
-| 1 minute chalna, baithna, jhukna | Koi alert nahi |
-| Aaram se mattress par letna | Aam tor par alert nahi |
-| Mattress par simulated fall, 5 sec letay rehna | Sound + red banner |
-| Acknowledge dabana | Sound band |
-| Girke foran uth jana | Alert nahi |
-| Camera cover karna | Screen par NO_PERSON (alert nahi, yeh limitation hai) |
+| Data minimisation | Video is processed in memory and never saved |
+| Authentication | Basic auth, 12+ character password, lockout after repeated failures |
+| CSRF | Custom header required on state-changing requests |
+| Audit trail | Acknowledgements, privacy switches and report exports are recorded |
+| SIEM ready | Alerts and failed logins logged as JSON (for example for Wazuh) |
+| Exposure | Binds to localhost by default |
+| Container | Non-root, read-only filesystem, dropped capabilities |
+| Secrets | `.env`, data and trained models are git-ignored |
 
-Har test 10 dafa karke result likhein.
+**Known gaps before any hospital use:** no HTTPS, single shared account, no role-based access,
+no encryption at rest, no formal threat model or compliance assessment.
 
-## Settings (`.env`)
-| Setting | Matlab |
-|---|---|
-| CAMERA_SOURCE | `0` Mac camera, `1` doosra camera, ya `rtsp://...` |
-| CONFIRM_SECONDS | Itni der letay rahe to alert |
-| BED_ZONE | Bed ka area (x1,y1,x2,y2, 0 se 1); is mein alert nahi. Dhyan: bed ke area mein girna bhi ignore hoga |
-| SOUND_ALARM | Mac par siren |
-| ALERT_WEBHOOK_URL | n8n / Slack jaisi service ko alert |
-
-## Safe vs Risky
-| Safe | Risky |
-|---|---|
-| Apni ya consent wali videos | Bina consent patient ki recording |
-| 127.0.0.1 par chalana | Port 8000 network ya internet par kholna (HTTPS nahi hai) |
-| `.env`, `mydata/`, model local rakhna | Inhein GitHub par daalna |
-| Apni banayi `.joblib` file load karna | Kisi aur ki `.joblib` file (code chala sakti hai) |
-| Mattress par simulated fall | Sakht farsh par girna |
-
-## Data license
-UR Fall Detection dataset CC BY-NC-SA 4.0 hai: sirf non-commercial academic use. Us par trained model
-ko commercial product mein na lagayein; author se ijazat lein ya apna consented data use karein.
-Citation: Kwolek & Kepski, Computer Methods and Programs in Biomedicine 117(3), 2014.
+## Project structure
+```
+app/        detection, camera, dashboard, alerts, storage
+scripts/    data download, training, recording, evaluation
+tests/      unit and API tests
+docs/       demo video and GIF
+```
+Run tests: `python -m pytest -q`
 
 ## Limitations
-- Ek person, ek camera. Side view behtar; poora jism dikhna chahiye. Andhera aur occlusion miss karwate hain.
-- Dataset chhota hai aur ek jaisay office environment ka hai; apne kamre ke clips zaroor add karein.
-- Ek shared login; roles/SSO nahi. 10 ghalat passwords par login 1 minute sab ke liye band.
-- Mac lid band ho to monitoring ruk sakti hai. Charger lagayein aur lid khuli rakhein.
-- Docker Mac ka webcam nahi dekhta; Mac par `run.sh` use karein. Docker sirf IP camera ke liye.
+- One camera and one followed patient. A side view with the whole body visible works best.
+- Poor light, blankets and occlusion reduce detection.
+- Eyes are only readable when the face is large enough.
+- It **cannot tell sleep from unconsciousness**. It asks the patient to respond and alerts a human.
 
-## Hospital se pehle zaroori
-HTTPS, per-user accounts, multi-camera, alert escalation, ethics approval, patient consent,
-asli environment mein clinical validation.
+## Roadmap
+- [ ] HTTPS, per-user accounts and roles
+- [ ] Multiple cameras and PostgreSQL
+- [ ] Alert escalation (SMS / pager)
+- [ ] Larger, consented and diverse dataset
+- [ ] Ethics approval and clinical validation
 
-## Posture, rang aur aankhen
-Lying = green, Sitting = blue, Standing = orange, Fall = red, Checking = yellow.
-Eyes open/closed MediaPipe Face Landmarker se aata hai (pehle se trained). Chehra chhota, dhaka ya
-andhere mein ho to "Not visible". **CHECK_PATIENT** ka matlab: aankhen band aur `CHECK_SECONDS` tak koi
-harkat nahi. Yeh behoshi ka test nahi; soya hua insaan bhi aisa hi lagta hai. BED_ZONE ke andar yeh
-warning nahi aati. Camera ki taraf paon karke letna ghalat (SITTING) pehchana ja sakta hai.
+## Data and licences
+- [UR Fall Detection Dataset](https://fenix.ur.edu.pl/~mkepski/ds/uf.html), Kwolek & Kępski (2014), CC BY-NC-SA 4.0, **non-commercial only**
+- [Posture photos](https://huggingface.co/datasets/pat2echo/fall-detection-posture-classification) by pat2echo, CC BY 4.0
+- MediaPipe, Apache-2.0
 
-## Live activity, help aur response check
-- Haath kandhon se upar taqreeban 1 second rakhein: **HELP** alert aur siren.
-- Aankhen band aur koi harkat nahi (30 sec): Mac poochta hai "Are you okay?". 15 sec mein haath, aankhen
-  kholna ya hilna na ho to **NO_RESPONSE** alert. BED_ZONE ke andar sawal nahi, sirf **CHECK_PATIENT**.
-- Gir kar 30 sec bilkul na hilne par bhi yahi sawal poocha jata hai.
-- 4 tak log gine jate hain; ek "patient" follow hota hai, baqi "Person 2, 3".
-- Yeh rules hain, medical diagnosis nahi. System "unconscious" confirm nahi kar sakta.
-
-## Apne postures aur gestures par training
-Server band karein (`Ctrl+C`), phir:
-```
-source .venv/bin/activate
-python -m scripts.collect          # 3 rounds: standing, sitting, lying, hand_raised
-python -m scripts.train_posture    # accuracy report + models/posture_model.joblib
-bash run.sh
-```
-Sirf body points save hote hain, video nahi. Alag kapron, roshni, jagah aur logon ke saath record karne se
-accuracy behtar hoti hai. Speed ke liye `lite` pose model default hai; zyada accuracy ke liye `.env` mein
-`MODEL_PATH=models/pose_landmarker_full.task`.
-
-## Public data se training (khud record kiye baghair)
-```
-bash train_all.sh
-```
-UR Fall (fall model) aur Hugging Face ke stand/sit/lie photos (posture model) khud download hote hain.
-Posture photos sirf 1 shakhs ki hain aur data chhota hai, is liye dikhaya gaya accuracy naye patient par
-kam ho sakta hai. 80% se kam ho to model use nahi hota aur rules chalte rehte hain. Haath uthana rules se
-pehchana jata hai. Attribution: pat2echo (CC BY 4.0); Kwolek & Kepski (CC BY-NC-SA 4.0, non-commercial).
+## Author
+**Kainat Zahra** · BDS (dentistry) → AI Operations and healthcare cybersecurity · [@k-z33](https://github.com/k-z33)
